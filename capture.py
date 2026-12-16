@@ -85,7 +85,7 @@ def verify_capped(raw, new, pct):
                     totals[k].add(n)
                     struct.pack_into('<Q',restored,slot(k,v),p)
     require(restored==raw, 'changes outside Capture links')
-    print('Capture capped roster sizes',list(map(sorted,totals)), '5 Assault waves preserved')
+    print('Capture capped roster sizes',list(map(sorted,totals)), 'Assault settings preserved')
 
 
 def main():

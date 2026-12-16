@@ -1,0 +1,41 @@
+# No Return Extended
+
+[한국어](../README.md) · [Development history (Korean)](HISTORY.md)
+
+An unofficial Windows tool for the Steam PC edition of The Last of Us Part II Remastered. It builds No Return mods from your own installed game data. The reference release is 1.6.10721.105, Steam build 19297819. Inputs are checked against known hashes before building.
+
+## Quick start
+
+1. Install [Python 3.12 or newer](https://www.python.org/downloads/windows/) with the Python launcher or PATH enabled. Only the standard library is used.
+2. Install the **Part II** version of [Endure and Survive 2.0.0](https://github.com/mwith77/Endure-and-Survive/releases/tag/v2.0.0) separately. Check for `winmm.dll` and `endure_and_survive.asi` next to `tlou-ii.exe`. Check compatibility before replacing another loader.
+3. Extract the full repository outside the game directory. Close the game and move any overlapping legacy test archives out of `mods`.
+4. Run **`NoReturn.cmd`**, select **2** for English, then **1** for install/update. Accept the detected folder or enter the directory containing `tlou-ii.exe`. Press Enter for 50%. Disable title labels if you use another mod replacing the Korean or English common text table. Confirm with `y`.
+5. Launch through Steam and try a custom run. Menu option 2 verifies files by rebuilding them. It cannot confirm in-game behavior.
+
+## What the default profile changes
+
+| Encounter | Original | Default |
+|---|---|---|
+| Assault | 3 waves | 5 waves. Numerical counter updates, 3 graphical bars remain |
+| Hunted | 90–180 seconds | 135–270 seconds |
+| Holdout | 15–40 base kills | 23–60 base kills |
+| Capture | 4–9 guards | 6–9 guards using existing rosters |
+| Capture safe | 120–150 seconds | 150–188 seconds. Rewards unchanged |
+
+The target percentage is rounded to whole values. The safe timer uses half the increase. A 50% target does not guarantee 50% longer encounters. Optional menu labels display the configured percentage. The extended 14-guard experiment crashed during startup alongside other changes. The cause remains unknown. The current build excludes that experiment.
+
+## Commands and recovery
+
+```powershell
+python main.py preview --percent 50
+python main.py build --percent 50
+python main.py install --percent 50 --timer-factor 0.5
+python main.py verify
+python main.py uninstall
+```
+
+Use `--game "D:\SteamLibrary\steamapps\common\The Last of Us Part II"` when auto-detection fails. Use `--no-title` with install or build. Other percentages are experimental. Keep a backup of your saves before custom play.
+
+Reinstall to change settings. Uninstall moves only the managed `mods\NoReturnExtended` directory to `NoReturnExtended-backups\<timestamp>` under the game folder. To restore a known profile, close the game, uninstall the current profile, then copy the desired backup directory to `mods\NoReturnExtended` and verify. The loader is left in place.
+
+The historical `Restore-V3-*.cmd` files are for the original development machine. Use the current menu for new installations. The default archives match the four local development builds byte for byte. The new deployment folder and latest timer/label changes still require in-game confirmation.
