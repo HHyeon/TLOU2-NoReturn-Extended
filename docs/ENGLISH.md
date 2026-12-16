@@ -1,14 +1,14 @@
-# No Return Extended
+# No Return Extended · v1.6.10721.0105
 
-[한국어](../README.md) · [Development history (Korean)](HISTORY.md)
+[한국어](../README.md) · [GitHub Release](https://github.com/HHyeon/TLOU2-NoReturn-Extended/releases/tag/v1.6.10721.0105)
 
-An unofficial Windows tool for the Steam PC edition of The Last of Us Part II Remastered. It builds No Return mods from your own installed game data. The reference release is 1.6.10721.105, Steam build 19297819. Inputs are checked against known hashes before building.
+An unofficial Windows tool for the Steam PC edition of The Last of Us Part II Remastered. It builds No Return mods from your own installed game data. The reference release is 1.6.10721.0105, Steam build 19297819. Inputs are checked against known hashes before building.
 
 ## Quick start
 
 1. Install [Python 3.12 or newer](https://www.python.org/downloads/windows/) with the Python launcher or PATH enabled. Only the standard library is used.
 2. Install the **Part II** version of [Endure and Survive 2.0.0](https://github.com/mwith77/Endure-and-Survive/releases/tag/v2.0.0) separately. Check for `winmm.dll` and `endure_and_survive.asi` next to `tlou-ii.exe`. Check compatibility before replacing another loader.
-3. Extract the full repository outside the game directory. Close the game and move any overlapping legacy test archives out of `mods`.
+3. Extract the `NoReturnExtended-v1.6.10721.0105-Windows.zip` release asset outside the game directory. Close the game and move any overlapping legacy test archives out of `mods`.
 4. Run **`NoReturn.cmd`**, select **2** for English, then **1** for install/update. Accept the detected folder or enter the directory containing `tlou-ii.exe`. Press Enter for 50%. Disable title labels if you use another mod replacing the Korean or English common text table. Confirm with `y`.
 5. Launch through Steam and try a custom run. Menu option 2 verifies files by rebuilding them. It cannot confirm in-game behavior.
 
@@ -24,18 +24,20 @@ An unofficial Windows tool for the Steam PC edition of The Last of Us Part II Re
 
 The target percentage is rounded to whole values. The safe timer uses half the increase. A 50% target does not guarantee 50% longer encounters. Optional menu labels display the configured percentage. The extended 14-guard experiment crashed during startup alongside other changes. The cause remains unknown. The current build excludes that experiment.
 
-## Commands and recovery
+## Windows ZIP commands and recovery
 
 ```powershell
-python main.py preview --percent 50
-python main.py build --percent 50
-python main.py install --percent 50 --timer-factor 0.5
-python main.py verify
-python main.py uninstall
+python app\main.py preview --percent 50
+python app\main.py build --percent 50
+python app\main.py install --percent 50 --timer-factor 0.5
+python app\main.py verify
+python app\main.py uninstall
 ```
 
 Use `--game "D:\SteamLibrary\steamapps\common\The Last of Us Part II"` when auto-detection fails. Use `--no-title` with install or build. Other percentages are experimental. Keep a backup of your saves before custom play.
 
 Reinstall to change settings. Uninstall moves only the managed `mods\NoReturnExtended` directory to `NoReturnExtended-backups\<timestamp>` under the game folder. To restore a known profile, close the game, uninstall the current profile, then copy the desired backup directory to `mods\NoReturnExtended` and verify. The loader is left in place.
 
-The historical `Restore-V3-*.cmd` files are for the original development machine. Use the current menu for new installations. The default archives match the four local development builds byte for byte. The new deployment folder and latest timer/label changes still require in-game confirmation.
+The four default files match the reference installation. In-game loading from the new managed directory is still unverified. Download `SHA256SUMS.txt` from the release assets to verify the ZIP.
+
+**Creator credit** · This project was created with GPT-6.3.
