@@ -13,10 +13,11 @@ from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
+from assault_hud import RESOURCE as HUD_RESOURCE
 from build_no_return import Archive, SPECS
 from check_percent import require
 from no_return_percent import SIEGE, WAVES, mod_filename
-from profile_build import FILES, build, preview, settings
+from profile_build import build, preview, profile_files, settings
 from title_labels import LANGUAGES
 
 NAME = 'NoReturnExtended'
@@ -73,8 +74,11 @@ def inspect(folder):
     require(isinstance(data,dict) and data.get('tool')==NAME and data.get('format')==1,
             'Unknown profile. No changes made.')
     require(type(data.get('title')) is bool and isinstance(data.get('files'),dict),'Invalid profile')
-    settings(data['percent'],data['timer_factor'])
-    names = set(FILES if data['title'] else FILES[:-1])
+    waves,_ = settings(data['percent'],data['timer_factor'])
+    # Profiles created before r2 have no HUD field or HUD archive.
+    hud = data.setdefault('hud',False)
+    require(type(hud) is bool and (not hud or waves==5),'Invalid Assault HUD setting')
+    names = profile_files(data['title'],hud)
     require(set(data['files'])==names and {p.name for p in folder.iterdir()}==names|{MANIFEST},
             'Folder has extra or missing files. Inspect before proceeding.')
     for name in names:
@@ -83,10 +87,13 @@ def inspect(folder):
     return data
 
 
-def check_conflicts(mods, title):
+def check_conflicts(mods, title, hud):
     paths = {mod_filename(n) for n in [SIEGE,WAVES]+[s[0] for s in SPECS.values()]}
     if title:
         paths.update(LANGUAGES)
+    if hud:
+        paths.add(HUD_RESOURCE)
+    names = {n.lower() for n in profile_files(title,hud)}
     keys = {hashlib.md5(s).digest() for s in paths}
     for path in mods.rglob('*'):
         rel = path.relative_to(mods)
@@ -96,18 +103,20 @@ def check_conflicts(mods, title):
             if any(rel.as_posix().lower().endswith('/'+s.decode()) for s in paths):
                 raise ValueError(f'Conflicting loose file: {path}')
         elif path.suffix.lower()=='.psarc':
-            require(path.name.lower() not in {n.lower() for n in FILES},f'Duplicate name: {path}')
+            require(path.name.lower() not in names,f'Duplicate name: {path}')
             try:
                 other = Archive(path)
             except (ValueError,IndexError,OSError,OverflowError,struct.error) as error:
                 raise ValueError(f'Cannot check archive: {path}') from error
+            if hud and hashlib.md5(HUD_RESOURCE).digest() in {entry[0] for entry in other.items}:
+                raise ValueError(f'Conflicting HUD: {path}. Disable the other HUD or use --no-hud.')
             require(not keys.intersection(entry[0] for entry in other.items),
                     f'Conflicting archive: {path}. Disable the overlapping mod first.')
 
 
-def prepare(game, folder, percent, factor, title):
-    hashes = build(game,folder,percent,factor,title)
-    info = dict(tool=NAME,format=1,percent=percent,timer_factor=str(factor),title=title,files=hashes)
+def prepare(game, folder, percent, factor, title, hud):
+    hashes = build(game,folder,percent,factor,title,hud)
+    info = dict(tool=NAME,format=1,percent=percent,timer_factor=str(factor),title=title,hud=hud,files=hashes)
     with (folder/MANIFEST).open('x',encoding='utf-8') as stream:
         json.dump(info,stream,indent=2)
     require(inspect(folder)==info,'Build verification failed')
@@ -124,19 +133,21 @@ def backup(game, active):
     return dest
 
 
-def run(action, game, percent=50, factor='0.5', title=True, output=None):
+def run(action, game, percent=50, factor='0.5', title=True, output=None, hud=True):
     game = game.resolve()
     mods = game/'mods'
     active = mods/NAME
     print('Game:',game)
     safe_dir(mods)
     safe_dir(active)
+    if action in ('install','build'):
+        hud = hud and settings(percent,factor)[0]==5
     if action=='build':
-        preview(percent,factor)
+        preview(percent,factor,hud)
         output = (output or ROOT/'output'/NAME/datetime.now().strftime('%Y%m%d-%H%M%S-%f')).resolve()
         require(not output.is_relative_to(game),'Build outside the game directory.')
         output.mkdir(parents=True,exist_ok=False)
-        prepare(game,output,percent,factor,title)
+        prepare(game,output,percent,factor,title,hud)
         print('Built:',output)
         return
     require((game/'tlou-ii.exe').is_file(),'Select the folder containing tlou-ii.exe.')
@@ -152,26 +163,26 @@ def run(action, game, percent=50, factor='0.5', title=True, output=None):
     check_loader(game)
     if action=='verify':
         require(old is not None,'No managed installation found.')
-        check_conflicts(mods,old['title'])
+        check_conflicts(mods,old['title'],old['hud'])
         with tempfile.TemporaryDirectory() as temp:
-            expected = build(game,Path(temp),old['percent'],old['timer_factor'],old['title'])
+            expected = build(game,Path(temp),old['percent'],old['timer_factor'],old['title'],old['hud'])
         require(expected==old['files'],'Installed profile differs from a fresh build.')
         print('Verified installed files against the original game. Gameplay not tested.')
         return
     require(action=='install','Unknown action')
-    preview(percent,factor)
+    preview(percent,factor,hud)
     require_closed()
-    check_conflicts(mods,title)
+    check_conflicts(mods,title,hud)
     with tempfile.TemporaryDirectory(dir=game,prefix='nre-stage-') as temp:
         ready = Path(temp)/NAME
-        info = prepare(game,ready,percent,factor,title)
+        info = prepare(game,ready,percent,factor,title,hud)
         if old == info:
             print('Already installed and verified.')
             return
         require_closed()
         mods.mkdir(exist_ok=True)
         safe_dir(mods)
-        check_conflicts(mods,title)
+        check_conflicts(mods,title,hud)
         require((inspect(active) if active.exists() else None)==old,'Installation changed during build')
         saved = backup(game,active) if old else None
         try:
@@ -206,8 +217,12 @@ def menu():
         percent = int(input(say('증가율(%)','Increase (%)')+' [50] > ').strip() or 50)
         title = input(say('한글 및 영어 타이틀 표시?','Menu labels in Korean and English?')+
                       ' [Y/n] > ').strip().lower() not in ('n','no')
-        preview(percent,'0.5')
-        options.update(percent=percent,title=title)
+        hud = False
+        if settings(percent,'0.5')[0]==5:
+            hud = input(say('돌격전 5칸 HUD 사용?','Use the five-slot Assault HUD?')+
+                        ' [Y/n] > ').strip().lower() not in ('n','no')
+        preview(percent,'0.5',hud)
+        options.update(percent=percent,title=title,hud=hud)
     if action in ('install','uninstall'):
         print(game/'mods'/NAME)
         if input(say('게임을 종료한 뒤 진행할까요?', 'Close the game. Proceed?')+
@@ -233,13 +248,15 @@ def main():
         if action in ('preview','build','install'):
             p.add_argument('--percent',type=int,default=50)
             p.add_argument('--timer-factor',type=Fraction,default=Fraction(1,2))
+            p.add_argument('--no-hud',dest='hud',action='store_false',
+                           help='Keep the original HUD even when Assault has five waves')
         if action in ('build','install'):
             p.add_argument('--no-title',action='store_true')
         if action=='build':
             p.add_argument('--output',type=Path,help='New directory for the build')
     options = vars(parser.parse_args())
     if options['action']=='preview':
-        return preview(options['percent'],options['timer_factor'])
+        return preview(options['percent'],options['timer_factor'],options['hud'])
     options['game'] = options['game'] or detect_game()
     require(options['game'] is not None,'Steam game not found. Specify --game "path to game".')
     if 'no_title' in options:

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     'main.py', 'profile_build.py', 'build_no_return.py', 'no_return_percent.py',
     'check_percent.py', 'verify_no_return.py', 'capture.py', 'stage1.py',
-    'stage2.py', 'title_labels.py',
+    'stage2.py', 'title_labels.py', 'assault_hud.py',
 )
 
 

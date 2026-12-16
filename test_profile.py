@@ -1,6 +1,7 @@
 """Offline tests. Set NRE_TEST_GAME to also compare real builds without installing."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 import main
 from no_return_percent import SIEGE, package
-from profile_build import BASE, ROSTERS, TIMER, TITLE, build, settings
+from profile_build import BASE, ROSTERS, TIMER, TITLE, HUD, build, settings
 
 
 EXPECTED = {
@@ -17,14 +18,15 @@ EXPECTED = {
     ROSTERS: 'c0213080e0cb615c69d14ddf978731cbf3a07727b80ee951cec308165c4aad20',
     TIMER: '9bb5e5c6a35d5233bef60ce182efba23bd524acbd0e79acd5de866dba443349f',
     TITLE: 'bd51662c42ed89a59353f497e389674c5cd354a0d63a1395b2624bb6514f018d',
+    HUD: 'c225a2eb364880e9a88b4eb63aaeb6675be900f0b143f20ce947c744afceff46',
 }
 
 
-def fake_build(game, folder, percent, factor, title):
+def fake_build(game, folder, percent, factor, title, hud):
     folder.mkdir(exist_ok=True)
     files = {}
     for name in EXPECTED:
-        if name==TITLE and not title:
+        if (name==TITLE and not title) or (name==HUD and not hud):
             continue
         contents = f'{name}-{percent}-{factor}'.encode()
         (folder/name).write_bytes(contents)
@@ -77,6 +79,37 @@ class Tests(unittest.TestCase):
                 main.run(action,self.game)
         self.assertEqual((self.active/BASE).read_bytes(),b'changed')
 
+    def test_hud_only_for_five_waves(self):
+        for pct, enabled in ((25,False),(50,True),(75,True),(100,False)):
+            with self.subTest(percent=pct):
+                main.run('install',self.game,percent=pct,title=False)
+                self.assertEqual((self.active/HUD).exists(),enabled)
+                self.assertEqual(main.inspect(self.active)['hud'],enabled)
+                main.run('verify',self.game)
+
+    def test_upgrade_from_pre_hud_manifest(self):
+        main.run('install',self.game,hud=False)
+        path = self.active/main.MANIFEST
+        info = json.loads(path.read_text())
+        del info['hud']
+        path.write_text(json.dumps(info))
+        main.run('verify',self.game)
+        main.run('install',self.game)
+        self.assertTrue((self.active/HUD).exists())
+        main.run('install',self.game,hud=False)
+        self.assertEqual(main.inspect(self.active)['files'],info['files'])
+
+    def test_hud_conflict_and_opt_out(self):
+        self.mods.mkdir()
+        other = self.mods/'other-hud.psarc'
+        other.write_bytes(package({},{main.HUD_RESOURCE:b'custom'}))
+        with self.assertRaisesRegex(ValueError,'Conflicting HUD'):
+            main.run('install',self.game)
+        main.run('install',self.game,hud=False)
+        main.run('verify',self.game)
+        self.assertFalse((self.active/HUD).exists())
+        self.assertTrue(other.is_file())
+
     def test_conflicting_archive(self):
         self.mods.mkdir()
         other = self.mods/'other.psarc'
@@ -107,17 +140,19 @@ class Tests(unittest.TestCase):
         game = Path(os.environ['NRE_TEST_GAME'])
         # Only the archive reader sees the actual game path. Installation
         # and recovery run inside the temporary directory with loader stubs.
-        def local_build(unused, folder, percent, factor, title):
-            return build(game,folder,percent,factor,title)
+        def local_build(unused, folder, percent, factor, title, hud):
+            return build(game,folder,percent,factor,title,hud)
         with patch.object(main,'build',side_effect=local_build):
             main.run('install',self.game)
             self.assertEqual(main.inspect(self.active)['files'],EXPECTED)
             main.run('verify',self.game)
             main.run('uninstall',self.game)
             self.assertFalse(self.active.exists())
-        custom = build(game,self.game/'custom',75,'0.5',False)
+        custom = build(game,self.game/'custom',100,'0.5',False)
         self.assertEqual(set(custom),{BASE,ROSTERS,TIMER})
         self.assertNotEqual(custom[TIMER],EXPECTED[TIMER])
+        original_hud = build(game,self.game/'opt-out',50,'0.5',True,False)
+        self.assertEqual(original_hud,{k:v for k,v in EXPECTED.items() if k!=HUD})
 
 
 if __name__ == '__main__':

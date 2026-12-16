@@ -3,6 +3,7 @@ from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 
+import assault_hud
 from build_no_return import SPECS
 from capture import capped, timer, verify_capped, verify_timer
 from check_percent import read_package, require
@@ -15,7 +16,16 @@ BASE = 'NRE_Hunted_Holdout.psarc'
 ROSTERS = 'NRE_Assault_Capture.psarc'
 TIMER = 'NRE_Capture_Timer.psarc'
 TITLE = 'NRE_Title.psarc'
-FILES = (BASE, ROSTERS, TIMER, TITLE)
+HUD = 'NRE_Assault_HUD_5slots.psarc'
+
+
+def profile_files(title, hud):
+    names = {BASE, ROSTERS, TIMER}
+    if title:
+        names.add(TITLE)
+    if hud:
+        names.add(HUD)
+    return names
 
 
 def settings(percent, factor):
@@ -27,9 +37,10 @@ def settings(percent, factor):
     return scaled(3,percent), timer_pct
 
 
-def preview(percent, factor):
+def preview(percent, factor, hud=True):
     waves, timer_pct = settings(percent, factor)
-    print(f'Assault: 3 -> {waves} waves (HUD has 3 bars)')
+    display = '5 bars' if hud and waves==5 else 'original HUD'
+    print(f'Assault: 3 -> {waves} waves ({display})')
     for name, (_, _, levels, _) in SPECS.items():
         print(name, 'seconds' if name=='Hunted' else 'kills', [scaled(n,percent) for n in levels])
     print('Capture seconds:', [scaled(n,timer_pct) for n in (150,140,130,120,120)],
@@ -39,7 +50,7 @@ def preview(percent, factor):
         print('Custom profile: not play-tested. Extreme values may prevent completion.')
 
 
-def build(game, folder, percent=50, factor='0.5', title=True):
+def build(game, folder, percent=50, factor='0.5', title=True, hud=True):
     require(__debug__, 'Run Python without -O.')
     waves, timer_pct = settings(percent, factor)
     source = load_game(game)
@@ -56,6 +67,9 @@ def build(game, folder, percent=50, factor='0.5', title=True):
     }
     if title:
         blobs[TITLE] = package({},menus)
+    if hud and waves==5:
+        widget_source = assault_hud.original(game)
+        blobs[HUD] = assault_hud.build_hud(widget_source)
     folder = Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
     for name, blob in blobs.items():
@@ -66,4 +80,6 @@ def build(game, folder, percent=50, factor='0.5', title=True):
     verify_timer(source[SIEGE],read_package(folder/TIMER,[SIEGE])[SIEGE],timer_pct)
     if title:
         read_package(folder/TITLE,[],menus)
+    if HUD in blobs:
+        assault_hud.verify(folder/HUD,widget_source)
     return {name:sha256(data).hexdigest() for name,data in blobs.items()}
