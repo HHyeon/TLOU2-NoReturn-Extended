@@ -1,0 +1,39 @@
+name: Publish versioned No Return installer
+on:
+  push:
+    tags:
+      - 'v*.*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Test the source without game assets
+        run: python -B -m unittest -v
+      - name: Package the tagged installer
+        run: python -B tools/package_release.py "$env:GITHUB_REF_NAME"
+      - name: Test the packaged entry point
+        run: |
+          $root = "NoReturnExtended-$env:GITHUB_REF_NAME-Windows"
+          Expand-Archive -LiteralPath "dist/$env:GITHUB_REF_NAME/$root.zip" -DestinationPath "$env:RUNNER_TEMP/installer"
+          Set-Location -LiteralPath "$env:RUNNER_TEMP/installer/$root"
+          python -B app/main.py preview --percent 50
+      - name: Publish the ZIP and checksum for the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $folder = "dist/$tag"
+          gh release create "$tag" "$folder/NoReturnExtended-$tag-Windows.zip" "$folder/SHA256SUMS.txt" --verify-tag --title "No Return Extended | TLOU2 $tag" --notes-file RELEASE.md
