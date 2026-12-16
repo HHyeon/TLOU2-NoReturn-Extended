@@ -1,0 +1,41 @@
+# Local game data, generated packages, loader distributions
+/output/
+/backups/
+/diagnostics/
+/mods/
+/build/
+/dist/
+*.[pP][sS][aA][rR][cC]*
+*.partial
+*.bin
+*.common
+*.asi
+*.dll
+*.exe
+*.zip
+*.7z
+*.rar
+*.bak
+
+# Machine-specific files and crash reports
+*.log
+*.mdmp
+*.dmp
+*.dump
+*.sav
+*.local.*
+.env
+.env.*
+
+# Python and editor state
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.idea/
+.codex/
+Thumbs.db
+Desktop.ini
+.DS_Store
